@@ -265,16 +265,18 @@ The following type spec corresponds to the runtime configuration of an `erf` ins
     mounts => [erf:mount()],
     preprocess_middlewares => [module()],
     postprocess_middlewares => [module()],
+    route_patterns => erf:route_patterns(), % not manually updatable
     router => erl_syntax:syntaxTree(), % not manually updatable
     router_mod => module(), % not manually updatable
     spec_path => erf:path(),
     spec_parser => module(),
     static_routes => [erf:static_route()],
     swagger_ui => boolean(),
-    error_formatter => undefined | false | problem_json | erf_error_formatter:t()
+    error_formatter => undefined | false | problem_json | erf_error_formatter:t(),
+    error_formatters => #{erf:path() => undefined | false | erf_error_formatter:t()} % not manually updatable
 }.
 ```
-> __NOTE:__ the `router` and `router_mod` keys are not updatable as they are automatically computed when new configuration is provided.
+> __NOTE:__ the `route_patterns`, `router`, `router_mod` and `error_formatters` keys are not updatable as they are automatically computed when new configuration is provided.
 
 A reload with `spec_path` and `callback` replaces the [mounts](#mounts) of an instance, and one with `mounts` replaces them too. When both come in the same reload, `mounts` takes precedence. `spec_path` and `callback` must be given together.
 

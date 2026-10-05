@@ -32,7 +32,8 @@ groups() ->
         {route, [parallel], [
             foo,
             validation_sources,
-            method_not_allowed_allow
+            method_not_allowed_allow,
+            readable_router_source
         ]}
     ].
 
@@ -386,5 +387,48 @@ method_not_allowed_allow(_Conf) ->
         ]
     ),
     meck:unload(allow_error_formatter),
+
+    ok.
+
+readable_router_source(_Conf) ->
+    API = #{
+        name => <<"Readable">>,
+        version => <<"1.0.0">>,
+        schemas => #{},
+        endpoints => [
+            #{
+                path => <<"/qux">>,
+                parameters => [
+                    #{
+                        ref => <<"readable_page">>,
+                        name => <<"page">>,
+                        type => query,
+                        required => true
+                    }
+                ],
+                operations => [
+                    #{
+                        id => <<"get_qux">>,
+                        method => get,
+                        parameters => [],
+                        request => #{body => #{ref => <<"readable_body">>, required => false}},
+                        responses => #{}
+                    }
+                ]
+            }
+        ]
+    },
+    Source = fun(ErrorFormatter) ->
+        {_Mod, Router} = erf_router:generate(API, #{
+            callback => readable_callback, error_formatter => ErrorFormatter
+        }),
+        erl_prettypr:format(Router)
+    end,
+
+    ?assertNotEqual(
+        nomatch, string:find(Source(readable_error_formatter), "{query, <<\"page\">>}")
+    ),
+    ?assertNotEqual(nomatch, string:find(Source(false), "[{<<\"allow\">>, <<\"GET\">>}]")),
+    ?assertEqual(nomatch, string:find(Source(readable_error_formatter), "<<112")),
 
     ok.

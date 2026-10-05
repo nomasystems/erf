@@ -714,13 +714,27 @@ bad_request_clause(ErrorFormatter, Sources) ->
 error_response_ast(ErrorFormatter, Error) when
     ErrorFormatter =:= undefined; ErrorFormatter =:= false
 ->
-    erl_syntax:abstract(error_response(ErrorFormatter, Error));
+    abstract(error_response(ErrorFormatter, Error));
 error_response_ast(ErrorFormatter, Error) ->
     erl_syntax:application(
         erl_syntax:atom(?MODULE),
         erl_syntax:atom(error_response),
-        [erl_syntax:atom(ErrorFormatter), erl_syntax:abstract(Error)]
+        [erl_syntax:atom(ErrorFormatter), abstract(Error)]
     ).
+
+-spec abstract(Term) -> AST when
+    Term :: term(),
+    AST :: erl_syntax:syntaxTree().
+abstract(Binary) when is_binary(Binary) ->
+    erl_syntax:binary([
+        erl_syntax:binary_field(erl_syntax:string(erlang:binary_to_list(Binary)))
+    ]);
+abstract(Tuple) when is_tuple(Tuple) ->
+    erl_syntax:tuple([abstract(Element) || Element <- erlang:tuple_to_list(Tuple)]);
+abstract([_ | _] = List) ->
+    erl_syntax:list([abstract(Element) || Element <- List]);
+abstract(Term) ->
+    erl_syntax:abstract(Term).
 
 -spec empty_response_ast(Status) -> ResponseAST when
     Status :: pos_integer(),
@@ -920,7 +934,7 @@ is_valid_request(RawParameters, Request) ->
                 ])
             ]
         ),
-    Sources = erl_syntax:abstract(
+    Sources = abstract(
         erlang:list_to_tuple([body | [maps:get(source, P) || P <- FilteredParameters]])
     ),
     {IsValidRequest, Sources}.

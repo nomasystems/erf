@@ -28,6 +28,8 @@ all() ->
         validation_detail,
         malformed_body,
         method_not_allowed,
+        match_route_concrete_before_templated,
+        match_route_single_segment,
         middlewares,
         statics,
         swagger_ui,
@@ -645,6 +647,27 @@ method_not_allowed(_Conf) ->
 
     ok.
 
+match_route_concrete_before_templated(_Conf) ->
+    %% The spec lists `/items/{itemId}` before `/items/status`: the concrete route must win anyway.
+    {ok, _Pid} = start_route_matching_server(),
+
+    ?assertEqual({ok, <<"/items/status">>}, erf:match_route(erf_server, <<"/items/status">>)),
+    ?assertEqual({ok, <<"/items/{itemId}">>}, erf:match_route(erf_server, <<"/items/1">>)),
+    ?assertEqual(
+        {ok, <<"/items/{itemId}/status">>}, erf:match_route(erf_server, <<"/items/1/status">>)
+    ),
+
+    ok = erf:stop(erf_server).
+
+match_route_single_segment(_Conf) ->
+    %% A path parameter spans one segment, though a percent-encoded `/` is part of it.
+    {ok, _Pid} = start_route_matching_server(),
+
+    ?assertEqual({error, not_found}, erf:match_route(erf_server, <<"/items/1/unknown">>)),
+    ?assertEqual({ok, <<"/items/{itemId}">>}, erf:match_route(erf_server, <<"/items/a%2Fb">>)),
+
+    ok = erf:stop(erf_server).
+
 middlewares(_Conf) ->
     meck:new(
         [
@@ -1219,3 +1242,16 @@ problem(Method, Request) ->
         Method, Request, [], [{body_format, binary}]
     ),
     {Headers, json:decode(Body)}.
+
+%%%-----------------------------------------------------------------------------
+%%% INTERNAL FUNCTIONS
+%%%-----------------------------------------------------------------------------
+start_route_matching_server() ->
+    erf:start_link(#{
+        spec_path => filename:join(
+            [code:lib_dir(erf), "test", <<"fixtures/route_matching_oas_3_0_spec.json">>]
+        ),
+        callback => erf_callback,
+        port => 8793,
+        name => erf_server
+    }).

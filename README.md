@@ -103,6 +103,7 @@ init([]) ->
         callback => users_callback,
         preprocess_middlewares => [users_preprocess],
         postprocess_middlewares => [users_postprocess],
+        error_formatter => problem_json,
         port => 8080
     },
     UsersChildSpec = {
@@ -230,6 +231,7 @@ ShopAPIConf = #{
         }
     ],
     swagger_ui => true,
+    error_formatter => problem_json,
     port => 8081,
     name => shop_api
 }.
@@ -296,7 +298,7 @@ This feature enables `erf` to serve a [Swagger UI](https://github.com/swagger-ap
 
 The error responses `erf` produces on its own are the `400` of a request that fails schema validation or whose body cannot be read, the `404` of an unknown route and the `405` of a method the specification does not define. The `error_formatter` option chooses what those responses carry. Whatever the option, a `405` always carries an `allow` header with the methods the specification defines for that path, as [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#name-405-method-not-allowed) requires. If a formatter answers the `405` with its own headers, `erf` adds `allow` unless the formatter already set it; if the formatter changes the status, `erf` leaves its response as is.
 
-With `error_formatter => undefined`, the default, `erf` keeps the behaviour it had before this option existed, apart from the `allow` header: they have an empty body, except the `400` of a body that cannot be read, which has the content type `application/json` and the body `{"title":"Bad Request","status":400,"detail":"Failed to read request"}`. With `error_formatter => false`, all of them have an empty body. `undefined` is deprecated and will be removed in a later version, so set `error_formatter` explicitly.
+With `error_formatter => undefined`, the default, `erf` keeps the behaviour it had before this option existed, apart from the `allow` header: they have an empty body, except the `400` of a body that cannot be read, which has the content type `application/json` and the body `{"title":"Bad Request","status":400,"detail":"Failed to read request"}`. With `error_formatter => false`, all of them have an empty body. `undefined` is deprecated and will be removed in a later version, so set `error_formatter` explicitly. While the instance-level value is `undefined`, `erf` logs a warning at startup and on each `reload_conf/2`.
 
 With `error_formatter => problem_json`, they have the content type `application/problem+json`, in the format [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) defines:
 

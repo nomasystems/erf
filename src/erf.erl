@@ -223,6 +223,7 @@ reload_conf(Name, NewConf) ->
         Conf = MergedConf#{error_formatter => error_formatter(MergedConf)},
         ok ?= check_mounts(Conf),
         {ok, Extras} ?= build_router(Conf),
+        ok = log_deprecated_conf(Conf),
         erf_conf:set(Name, maps:merge(Conf, Extras)),
         ok
     end.
@@ -245,6 +246,7 @@ init([Name, RawConf]) ->
             log_level => maps:get(log_level, RawConf, error)
         },
         {ok, Extras} ?= build_router(RawErfConf),
+        ok = log_deprecated_conf(RawErfConf),
         ErfConf = maps:merge(RawErfConf, Extras),
         ok = erf_conf:set(Name, ErfConf),
 
@@ -637,6 +639,15 @@ swagger_routes(Mounts, true) ->
                     Mounts
                 )}
     end.
+
+-spec log_deprecated_conf(Conf) -> ok when
+    Conf :: erf_conf:t().
+log_deprecated_conf(#{error_formatter := undefined}) ->
+    ?LOG_WARNING(
+        "[erf] error_formatter => undefined is deprecated, set error_formatter explicitly~n", []
+    );
+log_deprecated_conf(_Conf) ->
+    ok.
 
 -spec log_warnings(Warnings, Step) -> ok when
     Warnings :: list(),

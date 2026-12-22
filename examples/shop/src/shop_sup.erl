@@ -35,6 +35,7 @@ init([]) ->
             }
         ],
         swagger_ui => true,
+        error_formatter => problem_json,
         port => 8081,
         name => shop_api
     },

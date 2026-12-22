@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: erlef/setup-beam@v1.18
+      - uses: erlef/setup-beam@v1.24
         with:
           otp-version: ${{ matrix.combo.otp-version }}
           rebar3-version: ${{ matrix.combo.rebar3-version }}

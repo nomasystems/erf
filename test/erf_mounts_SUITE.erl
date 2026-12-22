@@ -32,7 +32,11 @@ all() ->
         isolated_validation_across_mounts,
         swagger_ui_per_mount,
         invalid_conf,
-        reload_conf_replaces_mounts
+        reload_conf_replaces_mounts,
+        error_formatter_per_mount,
+        invalid_error_formatter_at_startup,
+        invalid_error_formatter_on_reload,
+        deprecated_error_formatter_warning
     ].
 
 %%%-----------------------------------------------------------------------------
@@ -333,11 +337,195 @@ reload_conf_replaces_mounts(_Conf) ->
     meck:unload([erf_items_callback, erf_orders_callback]),
     ok.
 
+error_formatter_per_mount(_Conf) ->
+    meck:new([erf_items_callback, erf_orders_callback], [non_strict, no_link]),
+    meck:expect(erf_items_callback, create_item, fun(_Request) -> {201, [], <<"item">>} end),
+    meck:expect(erf_orders_callback, list_orders, fun(_Request) -> {200, [], <<"orders">>} end),
+
+    {ok, _Pid} = erf:start_link(#{
+        mounts => [
+            #{
+                base_path => <<"/items">>,
+                spec_path => spec(<<"mount_items_oas_3_0_spec.json">>),
+                callback => erf_items_callback,
+                error_formatter => problem_json
+            },
+            #{
+                base_path => <<"/shop">>,
+                spec_path => spec(<<"mount_orders_oas_3_0_spec.json">>),
+                callback => erf_orders_callback
+            }
+        ],
+        port => ?PORT,
+        name => erf_server
+    }),
+
+    {ItemsStatus, ItemsBody} = post("/items/items", <<"{\"name\":42}">>),
+    ?assertEqual(400, ItemsStatus),
+    ?assertMatch(
+        #{<<"detail">> := <<"Request body failed schema validation">>}, json:decode(ItemsBody)
+    ),
+
+    ?assertMatch({405, <<>>}, post("/shop/orders", <<"{}">>)),
+
+    {UnreadableStatus, UnreadableBody} = post("/items/items", <<"{oops">>),
+    ?assertEqual(400, UnreadableStatus),
+    ?assertMatch(
+        #{<<"detail">> := <<"Failed to read request">>}, json:decode(UnreadableBody)
+    ),
+
+    {ShopStatus, ShopBody} = post("/shop/orders", <<"{oops">>),
+    ?assertEqual(400, ShopStatus),
+    ?assertEqual(
+        #{
+            <<"title">> => <<"Bad Request">>,
+            <<"status">> => 400,
+            <<"detail">> => <<"Failed to read request">>
+        },
+        json:decode(ShopBody)
+    ),
+
+    ok = erf:stop(erf_server),
+    meck:unload([erf_items_callback, erf_orders_callback]),
+    ok.
+
+invalid_error_formatter_at_startup(_Conf) ->
+    process_flag(trap_exit, true),
+    ItemsMount = #{
+        base_path => <<"/items">>,
+        spec_path => spec(<<"mount_items_oas_3_0_spec.json">>),
+        callback => erf_items_callback
+    },
+
+    ?assertMatch(
+        {error, {bad_return, {erf, init, {stop, {invalid_error_formatter, no_such_formatter}}}}},
+        erf:start_link(#{
+            mounts => [ItemsMount],
+            error_formatter => no_such_formatter,
+            port => ?PORT,
+            name => erf_server
+        })
+    ),
+
+    ?assertMatch(
+        {error, {bad_return, {erf, init, {stop, {invalid_error_formatter, lists}}}}},
+        erf:start_link(#{
+            mounts => [ItemsMount#{error_formatter => lists}],
+            port => ?PORT,
+            name => erf_server
+        })
+    ),
+
+    process_flag(trap_exit, false),
+    ok.
+
+invalid_error_formatter_on_reload(_Conf) ->
+    meck:new([erf_items_callback], [non_strict, no_link]),
+    ItemsMount = #{
+        base_path => <<"/items">>,
+        spec_path => spec(<<"mount_items_oas_3_0_spec.json">>),
+        callback => erf_items_callback
+    },
+    {ok, _Pid} = erf:start_link(#{
+        mounts => [ItemsMount],
+        error_formatter => problem_json,
+        port => ?PORT,
+        name => erf_server
+    }),
+
+    ?assertEqual(
+        {error, {invalid_error_formatter, no_such_formatter}},
+        erf:reload_conf(erf_server, #{error_formatter => no_such_formatter})
+    ),
+    ?assertEqual(
+        {error, {invalid_error_formatter, lists}},
+        erf:reload_conf(erf_server, #{mounts => [ItemsMount#{error_formatter => lists}]})
+    ),
+
+    {Status, Body} = post("/items/items", <<"{\"name\":42}">>),
+    ?assertEqual(400, Status),
+    ?assertMatch(
+        #{<<"detail">> := <<"Request body failed schema validation">>}, json:decode(Body)
+    ),
+
+    ok = erf:stop(erf_server),
+    meck:unload([erf_items_callback]),
+    ok.
+
+deprecated_error_formatter_warning(_Conf) ->
+    ok = logger:add_handler(?MODULE, ?MODULE, #{level => warning, config => #{pid => self()}}),
+    ItemsMount = #{
+        base_path => <<"/items">>,
+        spec_path => spec(<<"mount_items_oas_3_0_spec.json">>),
+        callback => erf_items_callback
+    },
+
+    {ok, _Pid} = erf:start_link(#{mounts => [ItemsMount], port => ?PORT, name => erf_server}),
+    ?assert(deprecation_warned()),
+
+    ok = erf:reload_conf(erf_server, #{error_formatter => false}),
+    ?assertNot(deprecation_warned()),
+
+    ok = erf:reload_conf(erf_server, #{error_formatter => undefined}),
+    ?assert(deprecation_warned()),
+    ok = stop_server(),
+
+    {ok, _Pid2} = erf:start_link(#{
+        mounts => [ItemsMount#{error_formatter => problem_json}],
+        port => ?PORT,
+        name => erf_server
+    }),
+    ?assert(deprecation_warned()),
+    ok = stop_server(),
+
+    {ok, _Pid3} = erf:start_link(#{
+        mounts => [ItemsMount],
+        error_formatter => problem_json,
+        port => ?PORT,
+        name => erf_server
+    }),
+    ?assertNot(deprecation_warned()),
+    ok = erf:stop(erf_server),
+
+    ok = logger:remove_handler(?MODULE),
+    ok.
+
+%%%-----------------------------------------------------------------------------
+%%% LOGGER HANDLER EXPORTS
+%%%-----------------------------------------------------------------------------
+log(#{msg := Msg}, #{config := #{pid := Pid}}) ->
+    Pid ! {erf_log, Msg},
+    ok.
+
 %%%-----------------------------------------------------------------------------
 %%% INTERNAL FUNCTIONS
 %%%-----------------------------------------------------------------------------
 spec(Fixture) ->
     filename:join([code:lib_dir(erf), "test", <<"fixtures/", Fixture/binary>>]).
+
+stop_server() ->
+    Ref = erlang:monitor(process, erlang:whereis(erf_server)),
+    ok = erf:stop(erf_server),
+    receive
+        {'DOWN', Ref, process, _Pid, _Reason} ->
+            ok
+    end.
+
+deprecation_warned() ->
+    receive
+        {erf_log, {Format, Args}} ->
+            Text = erlang:iolist_to_binary(io_lib:format(Format, Args)),
+            case string:find(Text, <<"error_formatter">>) of
+                nomatch ->
+                    deprecation_warned();
+                _Found ->
+                    true
+            end;
+        {erf_log, _Msg} ->
+            deprecation_warned()
+    after 0 ->
+        false
+    end.
 
 url(Path) ->
     "http://localhost:" ++ erlang:integer_to_list(?PORT) ++ Path.

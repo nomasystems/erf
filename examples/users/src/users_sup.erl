@@ -26,6 +26,7 @@ init([]) ->
         callback => users_callback,
         preprocess_middlewares => [users_preprocess],
         postprocess_middlewares => [users_postprocess],
+        error_formatter => problem_json,
         port => 8080
     },
     UsersChildSpec = {

@@ -1,0 +1,67 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "version": "1.0.0",
+        "title": "Route matching example API",
+        "license": {
+            "name": "Apache 2.0"
+        }
+    },
+    "paths": {
+        "/items/{itemId}": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/ItemId"
+                }
+            ],
+            "get": {
+                "summary": "Get an item",
+                "operationId": "getItem",
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    }
+                }
+            }
+        },
+        "/items/status": {
+            "put": {
+                "summary": "Set the status of every item",
+                "operationId": "setItemsStatus",
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    }
+                }
+            }
+        },
+        "/items/{itemId}/status": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/ItemId"
+                }
+            ],
+            "put": {
+                "summary": "Set the status of an item",
+                "operationId": "setItemStatus",
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "parameters": {
+            "ItemId": {
+                "name": "itemId",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string"
+                }
+            }
+        }
+    }
+}

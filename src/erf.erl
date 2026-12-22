@@ -121,8 +121,7 @@
 ]).
 
 %%% MACROS
--define(URL_ENCODED_STRING_REGEX, <<"(?:[^%]|%[0-9A-Fa-f]{2})+">>).
-% from https://rgxdb.com/r/48L3HPJP
+-define(URL_ENCODED_SEGMENT_REGEX, <<"(?:[^/%]|%[0-9A-Fa-f]{2})+">>).
 
 %%%-----------------------------------------------------------------------------
 %%% START/STOP EXPORTS
@@ -584,21 +583,21 @@ route_patterns(API, StaticRoutes, SwaggerUI) ->
     RawRoutes :: [binary()],
     Acc :: route_patterns(),
     RoutePatterns :: route_patterns().
-route_patterns([], Acc) ->
-    Acc;
-route_patterns([Route | Routes], Acc) ->
-    RegExParts = lists:map(
-        fun
-            (<<"{", _Variable/binary>>) ->
-                ?URL_ENCODED_STRING_REGEX;
-            (Part) ->
-                Part
-        end,
-        erlang:tl(string:split(Route, <<"/">>, all))
-    ),
-    RegEx =
-        <<"^",
-            (erlang:list_to_binary([
-                <<"/">> | lists:join(<<"/">>, RegExParts)
-            ]))/binary, "$">>,
-    route_patterns(Routes, [{Route, RegEx} | Acc]).
+route_patterns(RawRoutes, Acc) ->
+    SortedRoutes = lists:sort([{parameter_count(Route), Route} || Route <- RawRoutes]),
+    [route_pattern(Route) || {_ParameterCount, Route} <- SortedRoutes] ++ Acc.
+
+-spec parameter_count(Route) -> ParameterCount when
+    Route :: binary(),
+    ParameterCount :: non_neg_integer().
+parameter_count(Route) ->
+    length(binary:matches(Route, <<"{">>)).
+
+-spec route_pattern(Route) -> RoutePattern when
+    Route :: binary(),
+    RoutePattern :: {Route, RouteRegEx :: binary()}.
+route_pattern(Route) ->
+    RegEx = re:replace(Route, <<"\\{[^}]*\\}">>, ?URL_ENCODED_SEGMENT_REGEX, [
+        global, {return, binary}
+    ]),
+    {Route, <<"^", RegEx/binary, "$">>}.
